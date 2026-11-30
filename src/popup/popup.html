@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Universal AI Chat Exporter</title>
+<link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+<div class="popup-root">
+  <header class="popup-header">
+    <img src="../assets/icons/icon-32.png" alt="UACE" class="popup-logo" />
+    <div class="popup-title-block">
+      <h1 class="popup-title">AI Chat Exporter</h1>
+    </div>
+    <button id="btn-settings" class="icon-btn" title="Settings">⚙</button>
+  </header>
+
+  <div id="detection-banner" class="banner banner-info hidden">
+    <span id="detection-text">Detecting platform…</span>
+  </div>
+  <div id="error-banner" class="banner banner-error hidden">
+    <span id="error-text"></span>
+  </div>
+
+  <div id="platform-info" class="platform-info hidden">
+    <div class="platform-row">
+      <span class="platform-label">Platform</span>
+      <strong id="platform-name">—</strong>
+    </div>
+    <div class="platform-row">
+      <span class="platform-label">Title</span>
+      <span id="conv-title" class="conv-title">—</span>
+    </div>
+    <div class="platform-row">
+      <span class="platform-label">Messages</span>
+      <span id="msg-count">—</span>
+    </div>
+  </div>
+
+  <div id="unsupported-notice" class="unsupported-notice hidden">
+    <p>This page is not a supported AI chat platform.</p>
+    <p class="muted">Navigate to ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek, Grok, or Mistral Le Chat.</p>
+  </div>
+
+  <div id="format-row" class="format-row hidden">
+    <label for="format-select" class="field-label">Format</label>
+    <select id="format-select" class="select">
+      <option value="pdf">PDF</option>
+      <option value="markdown">Markdown (.md)</option>
+      <option value="txt">Plain Text (.txt)</option>
+      <option value="html">HTML</option>
+      <option value="docx">Word (.docx)</option>
+      <option value="json">JSON</option>
+    </select>
+  </div>
+
+  <div id="progress-row" class="progress-row hidden">
+    <div class="progress-bar-track">
+      <div id="progress-bar" class="progress-bar-fill" style="width:0%"></div>
+    </div>
+    <span id="progress-text" class="progress-text">Starting…</span>
+  </div>
+
+  <div id="actions" class="actions hidden">
+    <button id="btn-preview" class="btn btn-primary">
+      <span>Preview &amp; Export</span>
+    </button>
+    <button id="btn-quick-export" class="btn btn-secondary">Quick Export</button>
+  </div>
+
+  <div id="cancelling-row" class="hidden" style="text-align:center;padding:8px 0">
+    <button id="btn-cancel" class="btn btn-ghost">Cancel Extraction</button>
+  </div>
+</div>
+<script src="popup.js"></script>
+</body>
+</html>

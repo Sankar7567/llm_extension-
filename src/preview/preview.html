@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Preview — Universal AI Chat Exporter</title>
+<link rel="stylesheet" href="preview.css" />
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <img src="../assets/icons/icon-32.png" alt="" class="sidebar-logo" />
+      <span class="sidebar-brand">AI Chat Exporter</span>
+    </div>
+
+    <div class="sidebar-section">
+      <label class="field-label">Title</label>
+      <input type="text" id="input-title" class="input" placeholder="Conversation title" />
+    </div>
+
+    <div class="sidebar-section">
+      <label class="field-label">Export Format</label>
+      <select id="select-format" class="select">
+        <option value="pdf">PDF Document</option>
+        <option value="markdown">Markdown (.md)</option>
+        <option value="txt">Plain Text (.txt)</option>
+        <option value="html">HTML Page</option>
+        <option value="docx">Word (.docx)</option>
+        <option value="json">JSON</option>
+      </select>
+    </div>
+
+    <div id="pdf-options" class="sidebar-section">
+      <label class="field-label">PDF Theme</label>
+      <div class="theme-grid">
+        <label class="theme-card">
+          <input type="radio" name="pdf-theme" value="academic" checked />
+          <div class="theme-card-inner">
+            <span class="theme-icon">📚</span>
+            <span class="theme-name">Academic</span>
+          </div>
+        </label>
+        <label class="theme-card">
+          <input type="radio" name="pdf-theme" value="minimal" />
+          <div class="theme-card-inner">
+            <span class="theme-icon">🕊</span>
+            <span class="theme-name">Minimal</span>
+          </div>
+        </label>
+        <label class="theme-card">
+          <input type="radio" name="pdf-theme" value="original" />
+          <div class="theme-card-inner">
+            <span class="theme-icon">💬</span>
+            <span class="theme-name">Original</span>
+          </div>
+        </label>
+      </div>
+
+      <label class="field-label mt-sm">Paper Size</label>
+      <select id="select-paper" class="select">
+        <option value="A4">A4</option>
+        <option value="Letter">Letter</option>
+      </select>
+
+      <div class="checkbox-row">
+        <label><input type="checkbox" id="chk-metadata" checked /> Include metadata</label>
+        <label><input type="checkbox" id="chk-pagenum" checked /> Page numbers</label>
+        <label><input type="checkbox" id="chk-header" checked /> Header</label>
+        <label><input type="checkbox" id="chk-footer" checked /> Footer</label>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <label class="field-label">Selection</label>
+      <select id="select-mode" class="select">
+        <option value="all">Entire conversation</option>
+        <option value="selected">Selected messages</option>
+        <option value="from_message">From selected message</option>
+        <option value="range">Message range</option>
+      </select>
+      <div id="range-row" class="range-row hidden">
+        <input type="number" id="range-start" class="input" min="1" placeholder="From #" />
+        <span>–</span>
+        <input type="number" id="range-end" class="input" min="1" placeholder="To #" />
+      </div>
+    </div>
+
+    <div class="sidebar-stats" id="conv-stats">
+      <div class="stat-row"><span>Messages</span><strong id="stat-msgs">—</strong></div>
+      <div class="stat-row"><span>Images</span><strong id="stat-imgs">—</strong></div>
+      <div class="stat-row"><span>Code blocks</span><strong id="stat-code">—</strong></div>
+      <div class="stat-row"><span>Tables</span><strong id="stat-tables">—</strong></div>
+    </div>
+
+    <div id="warnings-panel" class="warnings-panel hidden">
+      <h4>⚠ Extraction Warnings</h4>
+      <ul id="warnings-list"></ul>
+    </div>
+
+    <div class="sidebar-actions">
+      <button id="btn-export" class="btn btn-primary">Download</button>
+      <div id="export-progress" class="export-progress hidden">
+        <div class="progress-track"><div id="export-progress-bar" class="progress-fill"></div></div>
+        <span id="export-progress-text">Generating…</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Preview pane -->
+  <main class="preview-pane">
+    <div id="preview-loading" class="state-screen">
+      <div class="spinner"></div>
+      <p>Loading conversation…</p>
+    </div>
+    <div id="preview-error" class="state-screen hidden">
+      <p class="error-msg" id="preview-error-msg">Could not load conversation.</p>
+    </div>
+    <div id="preview-content" class="preview-content hidden"></div>
+  </main>
+</div>
+<script src="preview.js"></script>
+</body>
+</html>

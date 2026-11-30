@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Settings — Universal AI Chat Exporter</title>
+<link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+<div class="settings-root">
+  <header class="settings-header">
+    <img src="../assets/icons/icon-48.png" alt="UACE" class="settings-logo" />
+    <div>
+      <h1>Universal AI Chat Exporter</h1>
+      <p class="subtitle">Extension Settings &amp; Privacy</p>
+    </div>
+    <div class="header-actions">
+      <span id="save-status" class="save-status"></span>
+      <button id="btn-reset" class="btn btn-secondary">Reset Defaults</button>
+      <button id="btn-save" class="btn btn-primary">Save Settings</button>
+    </div>
+  </header>
+
+  <main class="settings-grid">
+    <section class="card">
+      <h2>General &amp; Export Defaults</h2>
+      <div class="field">
+        <label for="s-default-format">Default Export Format</label>
+        <select id="s-default-format">
+          <option value="pdf">PDF (.pdf)</option>
+          <option value="markdown">Markdown (.md)</option>
+          <option value="txt">Plain Text (.txt)</option>
+          <option value="html">HTML (.html)</option>
+          <option value="docx">Microsoft Word (.docx)</option>
+          <option value="json">JSON (.json)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="s-filename-template">Filename Template</label>
+        <input type="text" id="s-filename-template" placeholder="{platform}_{title}_{date}" />
+        <small>Tokens: <code>{platform}</code>, <code>{title}</code>, <code>{date}</code>, <code>{time}</code></small>
+      </div>
+      <div class="field">
+        <label for="s-html-theme">HTML Export Theme</label>
+        <select id="s-html-theme">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="s-md-image-mode">Markdown Image Mode</label>
+        <select id="s-md-image-mode">
+          <option value="embedded">Self-contained (inline data URLs)</option>
+          <option value="assets">ZIP with assets/ folder</option>
+        </select>
+      </div>
+      <div class="field checkbox">
+        <label><input type="checkbox" id="s-inpage-btn" /> Show floating Export button on supported AI chat pages</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>PDF Layout &amp; Theme</h2>
+      <div class="field">
+        <label for="s-pdf-theme">Default PDF Theme</label>
+        <select id="s-pdf-theme">
+          <option value="academic">Academic (clean study &amp; technical notes)</option>
+          <option value="minimal">Minimal (generous spacing, distraction-free)</option>
+          <option value="original">Original (chat-like role distinction)</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="s-paper-size">Paper Size</label>
+          <select id="s-paper-size">
+            <option value="A4">A4</option>
+            <option value="Letter">Letter</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="s-orientation">Orientation</label>
+          <select id="s-orientation">
+            <option value="portrait">Portrait</option>
+            <option value="landscape">Landscape</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="s-margin">Margins (mm)</label>
+          <input type="number" id="s-margin" min="8" max="40" step="1" />
+        </div>
+        <div class="field">
+          <label for="s-font-size">Base Font Size (pt)</label>
+          <input type="number" id="s-font-size" min="8" max="16" step="0.5" />
+        </div>
+      </div>
+      <div class="field checkbox">
+        <label><input type="checkbox" id="s-include-meta" /> Include conversation metadata</label>
+        <label><input type="checkbox" id="s-include-header" /> Include page header</label>
+        <label><input type="checkbox" id="s-include-footer" /> Include page footer</label>
+        <label><input type="checkbox" id="s-include-pagenum" /> Include page numbers</label>
+        <label><input type="checkbox" id="s-include-toc" /> Include table of contents (when headings exist)</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Images &amp; Media</h2>
+      <div class="field checkbox">
+        <label><input type="checkbox" id="s-embed-images" /> Extract and embed accessible images</label>
+      </div>
+      <div class="field">
+        <label for="s-max-img-mb">Max Image Size (MB)</label>
+        <input type="number" id="s-max-img-mb" min="1" max="50" step="1" />
+        <small>Images larger than this limit are skipped with a warning to protect browser memory.</small>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Supported Platforms</h2>
+      <p class="muted">Enable or disable extraction adapters per platform:</p>
+      <div id="platforms-list" class="platforms-grid"></div>
+    </section>
+
+    <section class="card privacy-card">
+      <h2>🔒 Privacy &amp; Security Guarantee</h2>
+      <ul>
+        <li><strong>100% Local Processing:</strong> All conversation extraction, HTML sanitization, image embedding, and PDF/DOCX/Markdown/HTML/JSON generation run entirely inside your browser.</li>
+        <li><strong>Zero External Servers:</strong> No conversation text, images, prompts, or metadata are ever transmitted to any external server, analytics endpoint, or third-party AI API.</li>
+        <li><strong>Minimal Storage:</strong> Only your preferences are saved in <code>browser.storage.local</code>. Extracted conversations live temporarily in memory during preview and are discarded when closed.</li>
+        <li><strong>Untrusted Input Sanitization:</strong> Webpage DOM and SVGs are sanitized locally using DOMPurify before rendering previews.</li>
+      </ul>
+    </section>
+  </main>
+</div>
+<script src="settings.js"></script>
+</body>
+</html>

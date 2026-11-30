@@ -1,0 +1,45 @@
+{
+  "name": "universal-ai-chat-exporter",
+  "version": "1.0.0",
+  "description": "Local-first Firefox extension to export AI chat conversations into PDF, Markdown, TXT, HTML, DOCX, and JSON.",
+  "main": "dist/background/background.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "web-ext lint --source-dir dist",
+    "package": "npm run build && web-ext build --source-dir dist --artifacts-dir web-ext-artifacts --overwrite-dest",
+    "run:firefox": "npm run build && web-ext run --source-dir dist"
+  },
+  "keywords": [
+    "firefox",
+    "webextension",
+    "ai-chat",
+    "exporter",
+    "pdf",
+    "markdown",
+    "docx"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "docx": "^9.6.1",
+    "dompurify": "^3.4.0",
+    "highlight.js": "^11.11.1",
+    "jszip": "^3.10.1",
+    "katex": "^0.16.45",
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "@types/dompurify": "^3.2.0",
+    "@types/jsdom": "^28.0.1",
+    "@types/node": "^25.5.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^29.0.1",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.2",
+    "web-ext": "^10.0.0"
+  }
+}
