@@ -18,11 +18,19 @@ Defined in [src/shared/messages.ts](../src/shared/messages.ts):
 | `EXTRACT_CONVERSATION` | Popup → Content | Runs adapter + normalizer + image handler |
 | `EXTRACTION_PROGRESS` | Content → Popup | Streams `ExtractionProgress` updates (`percent`, `stage`, `message`) |
 | `CANCEL_EXTRACTION` | Popup → Content | Signals `ProgressManager.cancel()` |
-| `OPEN_PREVIEW` | Popup/Content → Background | Stores conversation in memory (`previewJobs` Map) and opens `preview/preview.html?job=...` |
+| `OPEN_PREVIEW` | Popup/Content → Background | Stores the temporary conversation in `storage.session` and opens `preview/preview.html?job=...` |
 | `GET_ACTIVE_PREVIEW_JOB` | Preview → Background | Retrieves temporary conversation JSON for rendering |
-| `CLEAR_PREVIEW_JOB` | Preview → Background | Discards temporary conversation data from memory |
+| `CLEAR_PREVIEW_JOB` | Preview → Background | Removes temporary conversation data from session storage |
 | `FETCH_IMAGE_AS_DATA_URL` | Content → Background | Fetches cross-origin images with extension host permissions & size/MIME validation |
 | `OPEN_SETTINGS` | Popup → Background | Opens `settings/settings.html` |
+
+Preview payloads use `storage.session` because Firefox Manifest V3 background scripts are non-persistent event pages. The preview removes its payload after loading it; the browser clears any remaining payloads when its session ends. Large exporter dependencies are emitted as `dist/exporters/index.js` and loaded on demand, keeping popup and preview startup bundles small.
+
+### ChatGPT transcript detection
+
+ChatGPT has multiple observed transcript generations. The adapter supports the legacy `data-message-author-role="user|assistant"` and explicit user/assistant test IDs; transcript list items with `data-message-role="user|assistant"`; and signed-in Chat/Work message units whose `data-content-search-unit-key` or `data-chatgpt-search-unit-key` ends in `:user` or `:assistant`. A `data-turn-key` wrapper can contain both sides of a turn, so it is never treated as a message or assigned a role by parity. The newer user body is selected from its copy/bubble content; assistant output is selected from its assistant-markdown body. Transcript labels and controls are excluded. Unknown roles remain skipped and are counted in content-free failure diagnostics.
+
+Extraction waits for transcript/message DOM mutations to settle and for supported streaming indicators to clear, bounded by five seconds. The signed-in reverse-flow timeline is currently marked partial instead of being scrolled with an unverified direction or reported complete from its mounted window. Older transcript generations use bounded history loading where a conventional scroller can be identified. Virtualization and incomplete-history limitations remain visible in `isComplete` and warnings. `UniversalConversation.extractionDiagnostics` contains counts and timing only, never conversation text. Empty pages, missing transcript markup, and unrecognized role markers produce distinct errors.
 
 ---
 

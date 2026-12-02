@@ -56,7 +56,8 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   getMessageCountHint(doc: Document): number {
     try {
       return this.findRawMessages(doc).messages.length;
-    } catch {
+    } catch (error) {
+      console.debug(`Could not count messages for ${this.name}.`, error);
       return 0;
     }
   }

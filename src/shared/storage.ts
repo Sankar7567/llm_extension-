@@ -71,7 +71,8 @@ export async function loadSettings(): Promise<ExportSettings> {
         ...(saved.enabledPlatforms || {}),
       },
     };
-  } catch {
+  } catch (error) {
+    console.warn('Could not read saved exporter settings; using defaults.', error);
     return { ...DEFAULT_SETTINGS, enabledPlatforms: { ...DEFAULT_ENABLED_PLATFORMS } };
   }
 }

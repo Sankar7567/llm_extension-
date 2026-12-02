@@ -23,8 +23,21 @@ function copyRecursive(src, dest) {
 function copyStaticAssets() {
   fs.mkdirSync(distDir, { recursive: true });
 
-  // Manifest
-  fs.copyFileSync(path.join(rootDir, 'manifest.json'), path.join(distDir, 'manifest.json'));
+  // The project-root manifest is directly loadable after a build and points
+  // into dist/. A packaged extension has dist/ as its root, so remove that
+  // prefix when emitting the production manifest.
+  const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
+  const normalizePackagePaths = (value) => {
+    if (Array.isArray(value)) return value.map(normalizePackagePaths);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, normalizePackagePaths(child)]));
+    }
+    return typeof value === 'string' && value.startsWith('dist/') ? value.slice('dist/'.length) : value;
+  };
+  fs.writeFileSync(
+    path.join(distDir, 'manifest.json'),
+    `${JSON.stringify(normalizePackagePaths(manifest), null, 2)}\n`
+  );
 
   // HTML & CSS pages
   const staticFiles = [
@@ -84,6 +97,9 @@ const buildOptions = {
   format: 'iife',
   platform: 'browser',
   target: ['firefox115'],
+  // Keep the large exporter dependency graph out of the popup's startup path.
+  // Popup and preview load this module only after the user starts an export.
+  external: ['../exporters/index.js'],
   sourcemap: false,
   minify: false,
   logLevel: 'info',
@@ -92,14 +108,28 @@ const buildOptions = {
   },
 };
 
+const exporterBuildOptions = {
+  entryPoints: ['src/exporters/index.ts'],
+  bundle: true,
+  outfile: path.join(distDir, 'exporters/index.js'),
+  format: 'esm',
+  platform: 'browser',
+  target: ['firefox140'],
+  sourcemap: false,
+  minify: false,
+  logLevel: 'info',
+  define: { 'process.env.NODE_ENV': '"production"' },
+};
+
 async function main() {
   copyStaticAssets();
   if (isWatch) {
     const ctx = await esbuild.context(buildOptions);
-    await ctx.watch();
+    const exporterCtx = await esbuild.context(exporterBuildOptions);
+    await Promise.all([ctx.watch(), exporterCtx.watch()]);
     console.log('Watching for changes...');
   } else {
-    await esbuild.build(buildOptions);
+    await Promise.all([esbuild.build(buildOptions), esbuild.build(exporterBuildOptions)]);
     console.log('Build completed successfully.');
   }
 }

@@ -3,10 +3,11 @@ import { ProgressManager } from '../core/progress-manager';
 import type { ExtractConversationResponse, DetectPlatformResponse } from '../shared/messages';
 import { loadSettings } from '../shared/storage';
 import { getBrowserApi } from '../shared/utilities';
+import { classifyOperationFailure, createOperationId, errorMessage, traceOperation } from '../shared/operation';
 
 const api = getBrowserApi()!;
 
-let currentProgressManager: ProgressManager | null = null;
+const activeProgressManagers = new Map<string, ProgressManager>();
 let overlayInjected = false;
 
 /** Inject the floating export button overlay */
@@ -30,21 +31,30 @@ function injectOverlay() {
   btn.addEventListener('click', async () => {
     btn.disabled = true;
     btn.querySelector('.uace-btn-label')!.textContent = 'Extracting…';
+    const operationId = createOperationId();
+    const startedAt = performance.now();
+    traceOperation(operationId, 'content_extraction', 'started', { owner: 'content-script' });
     try {
       const settings = await loadSettings();
       const pm = new ProgressManager();
-      currentProgressManager = pm;
+      activeProgressManagers.set(operationId, pm);
       const conv = await extractConversationFromDocument(document, location.href, settings, {
-        scrollHistory: false,
+        scrollHistory: true,
         progress: pm,
       });
-      await api.runtime.sendMessage({ type: 'OPEN_PREVIEW', conversation: conv });
+      traceOperation(operationId, 'content_extraction', 'completed', { durationMs: Math.round(performance.now() - startedAt), messageCount: conv.messages.length });
+      const response = await api.runtime.sendMessage({ type: 'OPEN_PREVIEW', operationId, conversation: conv }) as { ok?: boolean; error?: string };
+      if (!response?.ok) throw new Error(response?.error || 'Could not open the preview.');
     } catch (err) {
-      alert(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+      traceOperation(operationId, 'content_extraction_or_preview', 'failed', {
+        durationMs: Math.round(performance.now() - startedAt), category: classifyOperationFailure(err),
+        errorName: err instanceof Error ? err.name : 'NonError',
+      });
+      alert(`Export failed: ${classifyOperationFailure(err)}: ${errorMessage(err)}`);
     } finally {
+      activeProgressManagers.delete(operationId);
       btn.disabled = false;
       btn.querySelector('.uace-btn-label')!.textContent = 'Export';
-      currentProgressManager = null;
     }
   });
 }
@@ -64,39 +74,52 @@ api.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
 
     case 'EXTRACT_CONVERSATION': {
       const opts = (msg.options || {}) as { scrollHistory?: boolean };
-      loadSettings().then((settings) => {
-        const pm = new ProgressManager();
-        currentProgressManager = pm;
-
-        // Forward progress events to popup
-        pm.subscribe((progress) => {
-          api.runtime.sendMessage({ type: 'EXTRACTION_PROGRESS', progress }).catch(() => {});
-        });
-
-        extractConversationFromDocument(document, location.href, settings, {
-          scrollHistory: opts.scrollHistory ?? false,
-          progress: pm,
-        })
-          .then((conv) => {
-            const resp: ExtractConversationResponse = { ok: true, conversation: conv };
-            sendResponse(resp);
-          })
-          .catch((err) => {
-            const resp: ExtractConversationResponse = {
-              ok: false,
-              error: err instanceof Error ? err.message : String(err),
-            };
-            sendResponse(resp);
-          })
-          .finally(() => {
-            currentProgressManager = null;
+      const operationId = typeof msg.operationId === 'string' ? msg.operationId : createOperationId();
+      const startedAt = performance.now();
+      const pm = new ProgressManager();
+      activeProgressManagers.set(operationId, pm);
+      let responseSent = false;
+      const respond = (response: unknown) => {
+        if (responseSent) return;
+        responseSent = true;
+        sendResponse(response);
+      };
+      void (async () => {
+        try {
+          const settings = await loadSettings();
+          // Forward progress events to popup
+          pm.subscribe((progress) => {
+            api.runtime.sendMessage({ type: 'EXTRACTION_PROGRESS', operationId, progress }).catch((error) => {
+              console.debug('Popup is no longer listening for extraction progress.', error);
+            });
           });
-      });
+
+          traceOperation(operationId, 'content_extraction', 'started', { owner: 'content-script', urlOrigin: location.origin });
+          const conv = await extractConversationFromDocument(document, location.href, settings, {
+            scrollHistory: opts.scrollHistory ?? true,
+            progress: pm,
+          });
+          traceOperation(operationId, 'content_extraction', 'completed', {
+            durationMs: Math.round(performance.now() - startedAt), messageCount: conv.messages.length,
+          });
+          respond({ ok: true, conversation: conv } satisfies ExtractConversationResponse);
+        } catch (err) {
+          const category = classifyOperationFailure(err);
+          traceOperation(operationId, 'content_extraction', category === 'USER_CANCELLED' ? 'cancelled' : 'failed', {
+            durationMs: Math.round(performance.now() - startedAt), category,
+            errorName: err instanceof Error ? err.name : 'NonError',
+          });
+          respond({ ok: false, error: `${category}: ${errorMessage(err)}` } satisfies ExtractConversationResponse);
+        } finally {
+          activeProgressManagers.delete(operationId);
+        }
+      })();
       return true; // async
     }
 
     case 'CANCEL_EXTRACTION': {
-      currentProgressManager?.cancel();
+      if (typeof msg.operationId === 'string') activeProgressManagers.get(msg.operationId)?.cancel();
+      else for (const manager of activeProgressManagers.values()) manager.cancel();
       sendResponse({ ok: true });
       return false;
     }

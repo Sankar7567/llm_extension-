@@ -66,7 +66,7 @@ describe('Conversation model & selection', () => {
       sourceUrl: 'https://chatgpt.com/c/1',
       messages: [
         ...conv.messages,
-        { id: 'm5', role: 'user', sequence: 5, blocks: [{ type: 'paragraph', text: 'Q1' }], citations: [], attachments: [], rawText: 'Q1' },
+        { id: 'm1', role: 'user', sequence: 5, blocks: [{ type: 'paragraph', text: 'Q1' }], citations: [], attachments: [], rawText: 'Q1' },
       ],
     });
     expect(withDup.messages.length).toBe(4);
@@ -77,6 +77,17 @@ describe('Conversation model & selection', () => {
     expect(applySelectionToConversation(conv, { mode: 'selected', selectedMessageIds: ['m2', 'm4'] }).messages.map((m) => m.id)).toEqual(['m2', 'm4']);
     expect(applySelectionToConversation(conv, { mode: 'from_message', fromMessageId: 'm3' }).messages.map((m) => m.id)).toEqual(['m3', 'm4']);
     expect(applySelectionToConversation(conv, { mode: 'range', rangeStart: 2, rangeEnd: 3 }).messages.map((m) => m.id)).toEqual(['m2', 'm3']);
+  });
+
+  it('preserves repeated text when it belongs to a distinct message ID', () => {
+    const repeated = createUniversalConversation({
+      title: 'Repeated', platform: 'chatgpt', platformName: 'ChatGPT', sourceUrl: 'https://chatgpt.com/c/1',
+      messages: [
+        { id: 'repeat-1', role: 'user', sequence: 1, blocks: [{ type: 'paragraph', text: 'Again' }], citations: [], attachments: [], rawText: 'Again' },
+        { id: 'repeat-2', role: 'user', sequence: 2, blocks: [{ type: 'paragraph', text: 'Again' }], citations: [], attachments: [], rawText: 'Again' },
+      ],
+    });
+    expect(repeated.messages).toHaveLength(2);
   });
 });
 

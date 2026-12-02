@@ -7,13 +7,16 @@ import type {
 
 export type ExtensionMessage =
   | { type: 'DETECT_PLATFORM' }
-  | { type: 'EXTRACT_CONVERSATION'; options?: { scrollHistory?: boolean } }
-  | { type: 'CANCEL_EXTRACTION' }
-  | { type: 'OPEN_PREVIEW'; conversation: UniversalConversation; format?: ExportFormat }
+  | { type: 'EXTRACT_CONVERSATION'; operationId?: string; options?: { scrollHistory?: boolean } }
+  | { type: 'CANCEL_EXTRACTION'; operationId?: string }
+  | { type: 'START_EXPORT'; operationId: string; tabId: number; tabUrl: string; quickSelection?: boolean }
+  | { type: 'CANCEL_EXPORT'; operationId: string }
+  | { type: 'OPEN_PREVIEW'; operationId?: string; conversation: UniversalConversation; format?: ExportFormat; quickSelection?: boolean }
   | { type: 'GET_ACTIVE_PREVIEW_JOB'; jobId: string }
   | { type: 'CLEAR_PREVIEW_JOB'; jobId: string }
   | { type: 'FETCH_IMAGE_AS_DATA_URL'; url: string; maxBytes: number }
-  | { type: 'EXTRACTION_PROGRESS'; progress: ExtractionProgress }
+  | { type: 'DOWNLOAD_GENERATED_FILE'; operationId: string; bytesBase64: string; mimeType: string; filename: string }
+  | { type: 'EXTRACTION_PROGRESS'; operationId: string; progress: ExtractionProgress }
   | { type: 'OPEN_SETTINGS' };
 
 export interface DetectPlatformResponse {
@@ -39,5 +42,10 @@ export interface FetchImageResponse {
   dataUrl?: string;
   mimeType?: string;
   byteSize?: number;
+  error?: string;
+}
+
+export interface DownloadGeneratedFileResponse {
+  ok: boolean;
   error?: string;
 }

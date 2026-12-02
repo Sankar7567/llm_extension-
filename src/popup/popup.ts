@@ -1,8 +1,10 @@
-import type { DetectPlatformResponse, ExtractConversationResponse } from '../shared/messages';
-import type { ExportFormat, ExtractionProgress, UniversalConversation } from '../shared/types';
+import type { DetectPlatformResponse } from '../shared/messages';
+import type { OpenPreviewResponse } from '../shared/messages';
+import type { ExportFormat, ExtractionProgress } from '../shared/types';
 import { loadSettings, saveSettings } from '../shared/storage';
 import type { BrowserTab } from '../shared/browser-api';
 import { getBrowserApi } from '../shared/utilities';
+import { classifyOperationFailure, createOperationId, errorMessage, traceOperation } from '../shared/operation';
 
 const api = getBrowserApi()!;
 
@@ -14,8 +16,8 @@ function show(id: string) { el(id).classList.remove('hidden'); }
 function hide(id: string) { el(id).classList.add('hidden'); }
 function setText(id: string, text: string) { el(id).textContent = text; }
 
-let currentConversation: UniversalConversation | null = null;
 let isExtracting = false;
+let activeOperationId: string | null = null;
 
 async function getActiveTab(): Promise<BrowserTab | null> {
   const tabs = await api.tabs.query({ active: true, currentWindow: true });
@@ -94,18 +96,24 @@ async function init() {
 }
 
 el('btn-preview').addEventListener('click', async () => {
-  await extractAndOpenPreview(true);
+  await extractAndOpenPreview(false);
 });
 
 el('btn-quick-export').addEventListener('click', async () => {
-  await extractAndQuickExport();
+  // Open a compact, export-ready selector. All messages start selected.
+  await extractAndOpenPreview(true);
 });
 
 el('btn-cancel').addEventListener('click', async () => {
-  const tab = await getActiveTab();
-  if (tab?.id) {
-    await sendToContent(tab.id, { type: 'CANCEL_EXTRACTION' });
+  if (activeOperationId) {
+    traceOperation(activeOperationId, 'cancel_request', 'started');
+    try {
+      await api.runtime.sendMessage({ type: 'CANCEL_EXPORT', operationId: activeOperationId });
+    } catch (error) {
+      showError(`${classifyOperationFailure(error)}: ${errorMessage(error)}`);
+    }
   }
+  activeOperationId = null;
   isExtracting = false;
   hide('progress-row');
   hide('cancelling-row');
@@ -122,7 +130,7 @@ el('format-select').addEventListener('change', async () => {
   await saveSettings(settings);
 });
 
-async function extractAndOpenPreview(openPreview: boolean) {
+async function extractAndOpenPreview(quickSelection: boolean) {
   if (isExtracting) return;
   isExtracting = true;
   hide('actions');
@@ -131,128 +139,50 @@ async function extractAndOpenPreview(openPreview: boolean) {
   show('cancelling-row');
 
   const tab = await getActiveTab();
-  if (!tab?.id) {
+  if (!tab?.id || !tab.url) {
     showError('No active tab found.');
     isExtracting = false;
     return;
   }
+  const operationId = createOperationId();
+  activeOperationId = operationId;
+  const startedAt = performance.now();
+  traceOperation(operationId, 'export_request', 'started', { tabId: tab.id, quickSelection });
 
   // Listen for progress updates
   const progressListener = (message: unknown) => {
     const msg = message as Record<string, unknown>;
-    if (msg.type === 'EXTRACTION_PROGRESS') {
+    if (msg.type === 'EXTRACTION_PROGRESS' && msg.operationId === operationId) {
       updateProgress(msg.progress as ExtractionProgress);
     }
   };
   api.runtime.onMessage.addListener(progressListener);
-
-  const resp = await sendToContent<ExtractConversationResponse>(tab.id, {
-    type: 'EXTRACT_CONVERSATION',
-    options: { scrollHistory: false },
-  });
-
-  api.runtime.onMessage.removeListener(progressListener);
-  isExtracting = false;
-  hide('cancelling-row');
-
-  if (!resp || !resp.ok || !resp.conversation) {
-    showError(resp?.error || 'Extraction failed. Please try again.');
-    hide('progress-row');
-    show('actions');
-    return;
-  }
-
-  currentConversation = resp.conversation;
-  updateProgress({ stage: 'done', percent: 100, message: `Extracted ${currentConversation.messages.length} messages.` });
-
-  if (openPreview) {
-    await api.runtime.sendMessage({ type: 'OPEN_PREVIEW', conversation: currentConversation });
-    window.close();
-  } else {
-    show('actions');
-  }
-}
-
-async function extractAndQuickExport() {
-  if (isExtracting) return;
-
-  if (currentConversation) {
-    await quickDownload(currentConversation);
-    return;
-  }
-
-  isExtracting = true;
-  hide('actions');
-  hide('error-banner');
-  show('progress-row');
-  show('cancelling-row');
-
-  const tab = await getActiveTab();
-  if (!tab?.id) {
-    showError('No active tab found.');
-    isExtracting = false;
-    return;
-  }
-
-  const progressListener = (message: unknown) => {
-    const msg = message as Record<string, unknown>;
-    if (msg.type === 'EXTRACTION_PROGRESS') {
-      updateProgress(msg.progress as ExtractionProgress);
-    }
-  };
-  api.runtime.onMessage.addListener(progressListener);
-
-  const resp = await sendToContent<ExtractConversationResponse>(tab.id, {
-    type: 'EXTRACT_CONVERSATION',
-    options: { scrollHistory: false },
-  });
-
-  api.runtime.onMessage.removeListener(progressListener);
-  isExtracting = false;
-  hide('cancelling-row');
-
-  if (!resp?.ok || !resp.conversation) {
-    showError(resp?.error || 'Extraction failed.');
-    hide('progress-row');
-    show('actions');
-    return;
-  }
-
-  currentConversation = resp.conversation;
-  await quickDownload(currentConversation);
-}
-
-async function quickDownload(conv: UniversalConversation) {
-  const format = el<HTMLSelectElement>('format-select').value as ExportFormat;
-  updateProgress({ stage: 'done', percent: 100, message: 'Exporting…' });
-
+  let closePopup = false;
   try {
-    const { runExport } = await import('../exporters/index.js');
-    const settings = await loadSettings();
-    const result = await runExport({
-      conversation: conv,
-      format,
-      settings,
-      selectionMode: 'all',
+    const response = await api.runtime.sendMessage({
+      type: 'START_EXPORT', operationId, tabId: tab.id, tabUrl: tab.url!, quickSelection,
+    }) as OpenPreviewResponse;
+    if (!response?.ok) {
+      throw new Error(response?.error || 'Export did not complete.');
+    }
+    traceOperation(operationId, 'export_request', 'completed', { durationMs: Math.round(performance.now() - startedAt) });
+    closePopup = true;
+  } catch (error) {
+    const category = classifyOperationFailure(error);
+    traceOperation(operationId, 'export_request', category === 'USER_CANCELLED' ? 'cancelled' : 'failed', {
+      durationMs: Math.round(performance.now() - startedAt), category,
+      errorName: error instanceof Error ? error.name : 'NonError',
     });
-
-    const data = result.isBinary
-      ? new Blob([new Uint8Array(result.data as Uint8Array)], { type: result.mimeType })
-      : new Blob([result.data as string], { type: result.mimeType });
-
-    const url = URL.createObjectURL(data);
-    await api.downloads.download({ url, filename: result.filename, saveAs: false });
-    URL.revokeObjectURL(url);
-    setText('progress-text', '✓ Downloaded!');
-    setTimeout(() => {
-      hide('progress-row');
-      show('actions');
-    }, 1500);
-  } catch (err) {
-    showError(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+    showError(`${category}: ${errorMessage(error)}`);
     hide('progress-row');
     show('actions');
+  } finally {
+    api.runtime.onMessage.removeListener(progressListener);
+    if (activeOperationId === operationId) activeOperationId = null;
+    isExtracting = false;
+    hide('cancelling-row');
   }
+  if (closePopup) window.close();
 }
 
 init().catch((err) => showError(String(err)));

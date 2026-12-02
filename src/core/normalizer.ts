@@ -327,7 +327,9 @@ export function normalizeElementToBlocks(root: HTMLElement): ContentBlock[] {
 
     // Blockquotes
     if (tag === 'blockquote') {
-      const childBlocks = normalizeElementToBlocks(el);
+      const quoteContent = el.ownerDocument.createElement('div');
+      for (const child of Array.from(el.childNodes)) quoteContent.appendChild(child.cloneNode(true));
+      const childBlocks = normalizeElementToBlocks(quoteContent);
       const runs = extractInlineRuns(el);
       const text = runsToPlainText(runs);
       if (text || childBlocks.length > 0) {

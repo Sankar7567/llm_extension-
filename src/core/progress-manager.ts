@@ -15,8 +15,8 @@ export class ProgressManager {
     for (const listener of this.listeners) {
       try {
         listener(progress);
-      } catch {
-        // Ignore listener errors
+      } catch (error) {
+        console.error('Extraction progress listener failed.', error);
       }
     }
   }

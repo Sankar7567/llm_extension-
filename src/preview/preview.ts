@@ -1,6 +1,8 @@
 import type { ContentBlock, ExportFormat, ExportSettings, PdfTheme, SelectionMode, UniversalConversation } from '../shared/types';
 import { loadSettings } from '../shared/storage';
 import { escapeHtml, getBrowserApi } from '../shared/utilities';
+import { downloadBlob } from '../shared/download';
+import { classifyOperationFailure, createOperationId, errorMessage, traceOperation } from '../shared/operation';
 
 const api = getBrowserApi()!;
 
@@ -10,6 +12,8 @@ function hide(id: string) { el(id).classList.add('hidden'); }
 
 let conversation: UniversalConversation | null = null;
 let settings: ExportSettings;
+let quickSelection = false;
+let parentOperationId = '';
 const selectedMessageIds = new Set<string>();
 
 function renderBlock(block: ContentBlock): string {
@@ -77,6 +81,7 @@ function renderBlock(block: ContentBlock): string {
 function renderConversation(conv: UniversalConversation) {
   const container = el('preview-content');
   container.innerHTML = '';
+  selectedMessageIds.clear();
 
   // Metadata card
   const meta = document.createElement('div');
@@ -92,6 +97,13 @@ function renderConversation(conv: UniversalConversation) {
     </div>`;
   container.appendChild(meta);
 
+  if (quickSelection) {
+    const hint = document.createElement('p');
+    hint.className = 'quick-export-hint';
+    hint.textContent = 'Quick Export: all messages are selected. Uncheck any message to leave it out.';
+    container.appendChild(hint);
+  }
+
   // Update sidebar stats
   el('stat-msgs').textContent = String(conv.messages.length);
   el('stat-imgs').textContent = `${conv.stats.embeddedImageCount}/${conv.stats.imageCount}`;
@@ -100,14 +112,21 @@ function renderConversation(conv: UniversalConversation) {
 
   // Warnings
   if (conv.warnings.length > 0) {
-    show('warnings-panel');
-    const list = el('warnings-list');
-    list.innerHTML = '';
+    const warningsPanel = document.createElement('details');
+    warningsPanel.id = 'warnings-panel';
+    warningsPanel.className = 'warnings-panel';
+    const summary = document.createElement('summary');
+    summary.textContent = `Extraction notes (${conv.warnings.length})`;
+    warningsPanel.appendChild(summary);
+    const list = document.createElement('ul');
+    list.id = 'warnings-list';
     for (const w of conv.warnings) {
       const li = document.createElement('li');
       li.textContent = w.message;
       list.appendChild(li);
     }
+    warningsPanel.appendChild(list);
+    container.appendChild(warningsPanel);
   }
 
   // Message cards
@@ -122,6 +141,13 @@ function renderConversation(conv: UniversalConversation) {
       : '';
     const roleLabel = isUser ? 'User' : conv.platformName;
 
+    const messageBody = quickSelection
+      ? `<p class="quick-message-summary">${escapeHtml(msg.rawText.slice(0, 320))}${msg.rawText.length > 320 ? '…' : ''}</p>`
+      : `${msg.blocks.map(renderBlock).join('\n')}${msg.citations.length > 0
+          ? `<div class="citations-block"><h4>Sources</h4><ol>${msg.citations.map((c) =>
+              `<li><a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.title || c.url)}</a></li>`
+            ).join('')}</ol></div>`
+          : ''}`;
     card.innerHTML = `
       <div class="message-header">
         <span class="message-role">${escapeHtml(roleLabel)}</span>
@@ -130,15 +156,12 @@ function renderConversation(conv: UniversalConversation) {
         <input type="checkbox" class="select-checkbox" title="Select message" />
       </div>
       <div class="message-body">
-        ${msg.blocks.map(renderBlock).join('\n')}
-        ${msg.citations.length > 0
-          ? `<div class="citations-block"><h4>Sources</h4><ol>${msg.citations.map((c) =>
-              `<li><a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.title || c.url)}</a></li>`
-            ).join('')}</ol></div>`
-          : ''}
+        ${messageBody}
       </div>`;
 
     const checkbox = card.querySelector<HTMLInputElement>('.select-checkbox')!;
+    checkbox.checked = true;
+    selectedMessageIds.add(msg.id);
     checkbox.addEventListener('change', () => {
       if (checkbox.checked) {
         selectedMessageIds.add(msg.id);
@@ -158,6 +181,10 @@ function renderConversation(conv: UniversalConversation) {
 
 async function doExport() {
   if (!conversation) return;
+  const operationId = createOperationId();
+  const startedAt = performance.now();
+  let stage = 'load_exporter';
+  traceOperation(operationId, stage, 'started', { parentOperationId: parentOperationId || undefined });
 
   const format = el<HTMLSelectElement>('select-format').value as ExportFormat;
   const theme = (document.querySelector<HTMLInputElement>('input[name="pdf-theme"]:checked')?.value || 'academic') as PdfTheme;
@@ -182,6 +209,8 @@ async function doExport() {
 
   try {
     const { runExport } = await import('../exporters/index.js');
+    stage = `generate_${format}`;
+    traceOperation(operationId, stage, 'started');
     el('export-progress-bar').style.width = '60%';
 
     const result = await runExport({
@@ -195,15 +224,17 @@ async function doExport() {
       rangeEnd: selMode === 'range' ? parseInt(el<HTMLInputElement>('range-end').value) : undefined,
       customTitle,
     });
+    traceOperation(operationId, stage, 'completed', { durationMs: Math.round(performance.now() - startedAt), byteLength: result.data instanceof Uint8Array ? result.data.byteLength : result.data.length });
 
+    stage = 'download';
     el('export-progress-bar').style.width = '90%';
     const blob = result.isBinary
       ? new Blob([new Uint8Array(result.data as Uint8Array)], { type: result.mimeType })
       : new Blob([result.data as string], { type: result.mimeType });
 
-    const url = URL.createObjectURL(blob);
-    await api.downloads.download({ url, filename: result.filename, saveAs: false });
-    URL.revokeObjectURL(url);
+    await downloadBlob(blob, result.filename, (state) => {
+      el('export-progress-text').textContent = state === 'complete' ? `✓ Saved as ${result.filename}` : 'Saving…';
+    }, operationId);
 
     el('export-progress-bar').style.width = '100%';
     el('export-progress-text').textContent = `✓ Saved as ${result.filename}`;
@@ -213,12 +244,17 @@ async function doExport() {
       btn.removeAttribute('disabled');
     }, 2000);
   } catch (err) {
-    el('export-progress-text').textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
+    const failureCategory = classifyOperationFailure(err);
+    const category = stage === 'download'
+      ? (failureCategory === 'UNKNOWN_ABORT' || failureCategory === 'TIMEOUT' ? failureCategory : 'DOWNLOAD_FAILED')
+      : failureCategory === 'UNKNOWN_ABORT' ? 'UNKNOWN_ABORT' : 'PDF_GENERATION_FAILED';
+    traceOperation(operationId, stage, 'failed', {
+      durationMs: Math.round(performance.now() - startedAt), category,
+      errorName: err instanceof Error ? err.name : 'NonError',
+    });
+    el('export-progress-text').textContent = `Error during ${stage} (operation ${operationId}): ${category}: ${errorMessage(err)}`;
     el('export-progress-bar').style.width = '0%';
-    setTimeout(() => {
-      hide('export-progress');
-      btn.removeAttribute('disabled');
-    }, 3000);
+    btn.removeAttribute('disabled');
   }
 }
 
@@ -241,6 +277,9 @@ async function initPreview() {
 
   const params = new URLSearchParams(location.search);
   const jobId = params.get('job');
+  parentOperationId = params.get('op') || '';
+  quickSelection = params.get('quick') === '1';
+  document.body.classList.toggle('quick-export', quickSelection);
   if (!jobId) {
     el('preview-error-msg').textContent = 'No export job specified in URL.';
     hide('preview-loading');
@@ -249,6 +288,7 @@ async function initPreview() {
   }
 
   try {
+    if (parentOperationId) traceOperation(parentOperationId, 'preview_load', 'started');
     const resp = (await api.runtime.sendMessage({ type: 'GET_ACTIVE_PREVIEW_JOB', jobId })) as { ok: boolean; data?: string };
     if (!resp.ok || !resp.data) {
       el('preview-error-msg').textContent = 'Export job not found or expired. Please re-extract.';
@@ -257,12 +297,20 @@ async function initPreview() {
       return;
     }
     conversation = JSON.parse(resp.data) as UniversalConversation;
+    const clearResult = await api.runtime.sendMessage({ type: 'CLEAR_PREVIEW_JOB', jobId }) as { ok?: boolean; error?: string };
+    if (!clearResult?.ok) {
+      console.warn('Preview loaded, but temporary preview data could not be cleared:', clearResult?.error || 'unknown error');
+    }
     el<HTMLInputElement>('input-title').value = conversation.title;
     el<HTMLSelectElement>('select-format').value = settings.defaultFormat;
     (document.querySelector(`input[name="pdf-theme"][value="${settings.defaultPdfTheme}"]`) as HTMLInputElement | null)?.click();
 
     renderConversation(conversation);
+    if (parentOperationId) traceOperation(parentOperationId, 'preview_load', 'completed', { messageCount: conversation.messages.length });
   } catch (err) {
+    if (parentOperationId) traceOperation(parentOperationId, 'preview_load', 'failed', {
+      category: classifyOperationFailure(err), errorName: err instanceof Error ? err.name : 'NonError',
+    });
     el('preview-error-msg').textContent = `Error loading conversation: ${err instanceof Error ? err.message : String(err)}`;
     hide('preview-loading');
     show('preview-error');

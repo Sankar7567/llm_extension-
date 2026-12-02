@@ -196,6 +196,21 @@ export interface ExtractionWarning {
   details?: string;
 }
 
+/** Content-free diagnostics for understanding adapter detection and extraction results. */
+export interface ExtractionDiagnostics {
+  pageDetected: boolean;
+  conversationDetected: boolean;
+  messageContainerFound: boolean;
+  userMessagesFound: number;
+  assistantMessagesFound: number;
+  totalUniqueMessages: number;
+  durationMs: number;
+  warnings: string[];
+  /** Sanitized structural counts; never includes message text or identifiers. */
+  candidateTurnCount?: number;
+  unknownRoleCandidateCount?: number;
+}
+
 export interface ConversationMessage {
   id: string;
   role: MessageRole;
@@ -234,6 +249,7 @@ export interface UniversalConversation {
   messages: ConversationMessage[];
   warnings: ExtractionWarning[];
   stats: ConversationStats;
+  extractionDiagnostics?: ExtractionDiagnostics;
 }
 
 export interface PdfOptions {

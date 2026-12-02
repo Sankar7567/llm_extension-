@@ -116,20 +116,19 @@ export function deduplicateAndSortMessages(
   messages: ConversationMessage[],
   warnings: ExtractionWarning[]
 ): ConversationMessage[] {
-  const seenFingerprints = new Set<string>();
+  const seenIds = new Set<string>();
   const deduped: ConversationMessage[] = [];
   let dupCount = 0;
 
   const sorted = [...messages].sort((a, b) => a.sequence - b.sequence);
   for (const msg of sorted) {
-    const fingerprint = `${msg.role}::${msg.rawText.trim().slice(0, 300)}::${msg.blocks.length}`;
-    if (msg.rawText.trim().length > 0 && seenFingerprints.has(fingerprint)) {
+    // Distinct IDs represent distinct turns, even when a user intentionally repeats the same text.
+    // Only collapse an actual repeated DOM entry when the stable source ID is duplicated.
+    if (seenIds.has(msg.id)) {
       dupCount++;
       continue;
     }
-    if (msg.rawText.trim().length > 0) {
-      seenFingerprints.add(fingerprint);
-    }
+    seenIds.add(msg.id);
     deduped.push({
       ...msg,
       sequence: deduped.length + 1,
